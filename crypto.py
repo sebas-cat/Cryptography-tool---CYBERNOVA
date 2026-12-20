@@ -1,10 +1,6 @@
 import sys
 import os
-import json
-import hashlib
-import csv
-from datetime import datetime
- 
+
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QTextEdit, QFileDialog, QLineEdit,
@@ -12,153 +8,20 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QFrame, QInputDialog
 )
 from PyQt6.QtCore import Qt, QPropertyAnimation, QRect, QEasingCurve
- 
-from cryptography.fernet import Fernet
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa, padding
-from cryptography.hazmat.primitives.asymmetric import utils as asym_utils
- 
- 
-AUDIT_FILE = "crypto_audit_log.json"
-RSA_PRIVATE_FILE = "rsa_private_key.pem"
-RSA_PUBLIC_FILE = "rsa_public_key.pem"
- 
- 
+
+from core import (
+    AUDIT_FILE, RSA_PRIVATE_FILE, RSA_PUBLIC_FILE,
+    init_audit_log, load_audit_log, save_audit_log, log_event, export_audit_to_csv,
+    generate_symmetric_key, get_fernet, sha256_of_file,
+    ensure_rsa_keys, rsa_sign_text, rsa_verify_text,
+)
+
 USERS = {
     "user": {"password": "user123", "role": "normal"},
     "admin": {"password": "admin123", "role": "admin"},
 }
- 
- 
-def init_audit_log():
-    if not os.path.exists(AUDIT_FILE):
-        with open(AUDIT_FILE, "w", encoding="utf8") as f:
-            json.dump([], f, indent=4)
- 
- 
-def load_audit_log():
-    init_audit_log()
-    with open(AUDIT_FILE, "r", encoding="utf8") as f:
-        return json.load(f)
- 
- 
-def save_audit_log(log):
-    with open(AUDIT_FILE, "w", encoding="utf8") as f:
-        json.dump(log, f, indent=4)
- 
- 
-def log_event(action, detail):
-    log = load_audit_log()
-    entry = {
-        "timestamp": datetime.utcnow().isoformat(),
-        "action": action,
-        "detail": detail
-    }
-    log.append(entry)
-    save_audit_log(log)
- 
- 
-def export_audit_to_csv(path):
-    log = load_audit_log()
-    if not log:
-        return
-    fieldnames = ["timestamp", "action", "detail"]
-    with open(path, "w", newline="", encoding="utf8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        for entry in log:
-            writer.writerow(entry)
- 
- 
-def generate_symmetric_key():
-    key = Fernet.generate_key()
-    return key.decode("utf8")
- 
- 
-def get_fernet(key_str):
-    return Fernet(key_str.encode("utf8"))
- 
- 
-def sha256_of_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(4096), b""):
-            h.update(chunk)
-    return h.hexdigest()
- 
- 
-def ensure_rsa_keys():
-    if os.path.exists(RSA_PRIVATE_FILE) and os.path.exists(RSA_PUBLIC_FILE):
-        return
- 
-    private_key = rsa.generate_private_key(
-        public_exponent=65537,
-        key_size=2048
-    )
-    public_key = private_key.public_key()
- 
-    with open(RSA_PRIVATE_FILE, "wb") as f:
-        f.write(
-            private_key.private_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PrivateFormat.TraditionalOpenSSL,
-                encryption_algorithm=serialization.NoEncryption()
-            )
-        )
- 
-    with open(RSA_PUBLIC_FILE, "wb") as f:
-        f.write(
-            public_key.public_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PublicFormat.SubjectPublicKeyInfo
-            )
-        )
- 
-    log_event("RSA_KEYS_CREATED", "New RSA keys were generated for digital signing.")
- 
- 
-def load_rsa_private_key():
-    ensure_rsa_keys()
-    with open(RSA_PRIVATE_FILE, "rb") as f:
-        return serialization.load_pem_private_key(f.read(), password=None)
- 
- 
-def load_rsa_public_key():
-    ensure_rsa_keys()
-    with open(RSA_PUBLIC_FILE, "rb") as f:
-        return serialization.load_pem_public_key(f.read())
- 
- 
-def rsa_sign_text(text):
-    private_key = load_rsa_private_key()
-    signature = private_key.sign(
-        text.encode("utf8"),
-        padding.PSS(
-            mgf=padding.MGF1(hashes.SHA256()),
-            salt_length=padding.PSS.MAX_LENGTH
-        ),
-        hashes.SHA256()
-    )
-    log_event("SIGN", "A text was digitally signed.")
-    return signature.hex()
- 
- 
-def rsa_verify_text(text, signature_hex):
-    public_key = load_rsa_public_key()
-    signature = bytes.fromhex(signature_hex)
-    try:
-        public_key.verify(
-            signature,
-            text.encode("utf8"),
-            padding.PSS(
-                mgf=padding.MGF1(hashes.SHA256()),
-                salt_length=padding.PSS.MAX_LENGTH
-            ),
-            hashes.SHA256()
-        )
-        return True
-    except Exception:
-        return False
+
+
  
  
 class DashboardPage(QWidget):

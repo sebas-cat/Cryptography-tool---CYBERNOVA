@@ -1,2 +1,9 @@
-PyQt6
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
 cryptography
+bcrypt
+python-multipart
+pytest
+httpx2

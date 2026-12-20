@@ -1,0 +1,14 @@
+.git
+venv/
+__pycache__/
+*.pem
+*.json
+.env
+tests/
+infra/
+.terraform/
+*.tfstate*
+terraform.tfvars
+crypto.py
+requirements-gui.txt
+README.md
